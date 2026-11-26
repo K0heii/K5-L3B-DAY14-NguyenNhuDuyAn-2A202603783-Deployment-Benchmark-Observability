@@ -171,7 +171,36 @@ Sau khi test xong đã dọn stack bằng `docker compose -p k5-day14-docker dow
 
 ## Part 3: Cloud Deployment
 
-*(Sẽ cập nhật ở Giai đoạn 5)*
+### Exercise 3.1 / 3.2: Deploy Agent Part 6 lên Render
+
+- **Platform:** Render (Web Service Docker + Render Key Value / Redis, region Singapore)
+- **Public URL:** https://day14-production-agent-ljao.onrender.com
+- **Chi tiết & lệnh kiểm thử:** Xem [DEPLOYMENT.md](DEPLOYMENT.md)
+- **Screenshots:** `screenshots/dashboard.png`, `screenshots/running.png`, `screenshots/test.png`
+
+**Kết quả kiểm chứng trực tiếp Public URL:**
+- `GET /health` → `200 OK`: `{"status":"ok","environment":"production","uptime_seconds":580.2}`
+- `GET /ready` → `200 OK`: `{"ready":true}` (đã kết nối thành công tới Render Key Value / Redis)
+- `POST /ask` (không có `X-API-Key`) → `401 Unauthorized`: `{"detail":"Invalid or missing X-API-Key"}`
+- `POST /ask` (có `X-API-Key`) → `200 OK` (xem ảnh `screenshots/test.png`)
+
+### So sánh `railway.toml` vs `render.yaml` (Exercise 3.2)
+
+| Tiêu chí | `railway.toml` (Railway) | `render.yaml` (Render Blueprint) |
+|---|---|---|
+| **Định dạng & phạm vi** | TOML, cấu hình cho **1 service** riêng lẻ (build + deploy). Các add-on như Redis thường thêm qua Dashboard/CLI. | YAML (Infrastructure as Code), mô tả được **nhiều service/resource cùng lúc** trong danh sách `services:` (Web Service, Redis/Key Value, database...). |
+| **Cách build** | Khai báo `[build] builder = "DOCKERFILE"` (hoặc `NIXPACKS`/`RAILPACK`) kèm `dockerfilePath`. | Khai báo `runtime: docker` (hoặc `python`) + `dockerfilePath` hoặc `buildCommand` & `startCommand`. |
+| **Health check & restart** | `[deploy]` có `healthcheckPath = "/health"`, `healthcheckTimeout`, `restartPolicyType = "ON_FAILURE"`, `restartPolicyMaxRetries`. | Khai báo trực tiếp `healthCheckPath: /health`, `autoDeploy: true`, `plan`, `region` ngay trong định nghĩa service. |
+| **Quản lý biến môi trường & secret** | Biến môi trường và secret thường thiết lập riêng ngoài file qua Railway Dashboard hoặc CLI (`railway variables set ...`). | Hỗ trợ khai báo schema `envVars` ngay trong YAML với `value:` (biến thường), `generateValue: true` (Render tự sinh secret ngẫu nhiên) hoặc `sync: false` (nhập tay trên Dashboard, tránh lộ secret trong Git). |
+| **Khi nào dùng** | Nhanh gọn cho prototype/service đơn lẻ, CLI mượt (`railway up`). | Phù hợp khi muốn quản lý hạ tầng đồng bộ qua Git (Blueprint IaC), có free tier rõ ràng không cần cấu hình CLI. |
+
+### Exercise 3.3: Phân tích CI/CD Pipeline Google Cloud Run (`03-cloud-deployment/production-cloud-run/`)
+
+Đọc `cloudbuild.yaml` và `service.yaml`, pipeline CI/CD tự động hóa 4 giai đoạn nối tiếp (mỗi bước chờ bước trước qua `waitFor`) khi có commit mới lên nhánh `main`:
+1. **Test (`test`):** Dùng container `python:3.11-slim` cài dependencies và chạy `pytest tests/` để đảm bảo code không lỗi trước khi đóng gói.
+2. **Build (`build`):** Dùng `gcr.io/cloud-builders/docker` build Docker image với layer cache (`--cache-from`) và gắn 2 tag (`$COMMIT_SHA` để truy vết phiên bản và `latest`).
+3. **Push (`push`):** Đẩy tất cả tag image lên Google Container Registry (`gcr.io/$PROJECT_ID/ai-agent`).
+4. **Deploy (`deploy`):** Dùng `gcloud run deploy` triển khai image gắn `$COMMIT_SHA` lên Cloud Run (`asia-southeast1`), cấu hình public (`--allow-unauthenticated`), autoscale `min-instances=1` (tránh cold start) đến `max-instances=10`, giới hạn CPU/RAM (`1 vCPU / 512Mi`) và nạp secret an toàn từ **Google Secret Manager** (đồng bộ với `service.yaml` gồm `containerConcurrency: 80`, `livenessProbe` tại `/health`, `startupProbe` tại `/ready`).
 
 ---
 
