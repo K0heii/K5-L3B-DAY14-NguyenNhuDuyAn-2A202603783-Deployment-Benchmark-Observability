@@ -328,7 +328,36 @@ Total messages: 10
 
 ## Part 6: Final Project — Kết quả `check_production_ready.py`
 
-*(Sẽ cập nhật ở Giai đoạn 4)*
+Chạy kiểm tra đầy đủ trong WSL2 (`os.name == "posix"`) có Docker đang hoạt động tại `06-lab-complete/`:
+
+```text
+$ python check_production_ready.py
+================================================================
+  📋 Checklist Deliverable
+     ✅ Dockerfile (multi-stage, < 500 MB)
+     ✅ docker-compose.yml (agent + redis)
+     ✅ .dockerignore
+     ✅ Health check endpoint (GET /health)
+     ✅ Readiness endpoint (GET /ready)
+     ✅ API Key authentication
+     ✅ Rate limiting
+     ✅ Cost guard
+     ✅ Config từ environment variables
+     ✅ Structured logging
+     ✅ Graceful shutdown
+     ✅ Public URL ready (Railway / Render config)
+----------------------------------------------------------------
+  Result: 12/12 tiêu chí đạt · 43/43 checks passed
+  🎉 PASS 12/12 — PRODUCTION READY! Deploy nào!
+================================================================
+```
+
+**Một số thông số đo thực tế:**
+- Kích thước Docker image: **`297 MB`** (< 500 MB, multi-stage `python:3.11-slim`, chạy user non-root `appuser`, build trong 35s).
+- Graceful shutdown: `SIGTERM` khi đang xử lý request → request hoàn thành `200 OK`, exit code `0`; `docker stop` tắt êm với `exit code 0` trong **`0.8s`** (< 10s).
+- Structured logging: `17` dòng log JSON hợp lệ.
+- Rate limit & Stateless: trả `429` sau đúng 5 request (`RATE_LIMIT_PER_MINUTE=5`), sau khi restart agent vẫn trả `429` nhờ lưu sliding window Sorted Set trong Redis.
+- Readiness: `/health` luôn `200`, `/ready` trả `503` khi Redis mất kết nối.
 
 ---
 
@@ -338,3 +367,7 @@ Total messages: 10
    - **Đã hỏi AI:** Lập kế hoạch từng giai đoạn theo rubric K5, hướng dẫn thiết lập WSL2 Ubuntu + venv POSIX cho Windows, và hỗ trợ tổng hợp kết quả thực nghiệm Part 1, 2, 4, 5 vào `MISSION_ANSWERS.md`.
    - **Nhận được:** Lộ trình 8 giai đoạn, hướng dẫn cài WSL2 + cài wheel tương thích Python 3.14, script kiểm thử thực tế cho các ví dụ `develop`/`production`.
    - **Tự kiểm tra & xác nhận:** Đã tự cài WSL2 Ubuntu, kiểm chứng `os.name == "posix"`, chạy thật toàn bộ server/container Docker và đối chiếu trực tiếp các kết quả đo (dung lượng `1.67 GB` → `240 MB`, mã lỗi `401`/`403`/`200`/`429`, `SIGTERM` graceful shutdown, và 3 instance stateless trên Redis).
+2. **Part 6 — Final Project (`06-lab-complete/`):**
+   - **Đã hỏi AI:** Hỗ trợ hoàn thiện các file TODO (`config.py`, `redis_client.py`, `auth.py`, `rate_limiter.py`, `cost_guard.py`, `main.py`, `Dockerfile`, `docker-compose.yml`, `.dockerignore`, `.env.example`, `railway.toml`, `render.yaml`) theo đúng hợp đồng 12 tiêu chí.
+   - **Nhận được:** Kiến trúc tách module rõ ràng, sliding window Redis sorted set, cost guard dùng `INCRBYFLOAT`, JSON logger, lifespan shutdown và multi-stage Dockerfile non-root.
+   - **Tự kiểm tra & xác nhận:** Chạy trực tiếp `python check_production_ready.py` chế độ đầy đủ trong WSL2 + Docker (không sửa script chấm), đạt **`PASS 12/12` (`43/43 checks passed`)**, image `297 MB`, `docker stop` exit code `0` trong `0.8s`.
